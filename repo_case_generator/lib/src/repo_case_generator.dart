@@ -35,12 +35,12 @@ class RepoCaseGenerator extends GeneratorForAnnotation<RepoCase> {
       return '';
     } else {
       // Get methods and name of repository class
-      final repoClassName = toPascalCase((element as ClassElement).name);
+      final repoClassName = toPascalCase((element as ClassElement).name!);
       final methods = (element as ClassElement).methods;
 
       // Get list of libraries to import
       final inputLibrary = await buildStep.inputLibrary;
-      final libraries = [...inputLibrary.importedLibraries]..add(inputLibrary);
+      final libraries = [...inputLibrary.firstFragment.importedLibraries, inputLibrary];
 
       // Return generated usecases classes
       return ClassGenerator(methods, libraries, repoClassName).generate();

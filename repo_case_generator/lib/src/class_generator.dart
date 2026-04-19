@@ -1,4 +1,5 @@
 import 'package:analyzer/dart/element/element.dart';
+import 'package:analyzer/dart/element/type.dart';
 import 'package:repo_case_generator/src/utils.dart';
 
 /// Generate usecase classes from repository class methods
@@ -19,19 +20,29 @@ class ClassGenerator {
 
   void _write(Object obj) => _stringBuffer.write(obj);
 
-  void _writeln([Object obj]) => _stringBuffer.writeln(obj);
+  void _writeln([Object? obj]) => _stringBuffer.writeln(obj);
 
   void _newLine() => _stringBuffer.writeln();
+
+  /// Resolve the display string for a type, falling back to dynamic
+  /// when the analyzer can't resolve the type (e.g. flutter_gen types).
+  String _resolveParameterType(FormalParameterElement parameter) {
+    final displayString = parameter.type.getDisplayString();
+    if (!displayString.contains('InvalidType')) {
+      return displayString;
+    }
+    return 'dynamic';
+  }
 
   /// Generate output [String] with usecase classes from methods
   String generate() {
     // Generate import for each library/dependency in repository file
     libraries.forEach((library) {
-      final libraryName = library.source.uri;
+      final libraryUri = library.uri;
 
       // Do not generate dart core and repo case imports
-      if (!_isCoreDartTypeOrRepoCase(libraryName)) {
-        _writeln("import '$libraryName';");
+      if (!_isCoreDartTypeOrRepoCase(libraryUri)) {
+        _writeln("import '$libraryUri';");
       }
     });
 
@@ -50,16 +61,16 @@ class ClassGenerator {
     final methodName = methodElement.name;
 
     // Pascal case and suffix -Repo
-    final methodClassName = _methodRepoClassName(methodName);
+    final methodClassName = _methodRepoClassName(methodName!);
 
     // Append suffix -Params to the name of the class method
     final repoParamsClassName = _repoParamsClassName(methodClassName);
 
     // Method configuration variables
-    final methodParameters = methodElement.parameters;
+    final methodParameters = methodElement.formalParameters;
     final hasMethodParameters = methodParameters.isNotEmpty;
     final methodReturnType =
-        methodElement.returnType.getDisplayString(withNullability: false);
+        methodElement.returnType.getDisplayString();
     final isMethodAsync = methodElement.returnType.isDartAsyncFuture;
 
     // 1. Class definition
@@ -73,7 +84,7 @@ class ClassGenerator {
     _writeln('const $methodClassName({');
 
     // 4. Required repo class parameter
-    _writeln('@required this.$_repoClassNameParameter,');
+    _writeln('required this.$_repoClassNameParameter,');
 
     // 5. Close constructor
     _writeln('});');
@@ -111,15 +122,14 @@ class ClassGenerator {
 
   /// Generate params class used as usecase class parameters
   void _generateParamsClass(
-      String repoParamsClassName, List<ParameterElement> parameters) {
+      String repoParamsClassName, List<FormalParameterElement> parameters) {
     // 1. Class definition
     _writeln('class $repoParamsClassName {');
 
     // 2. Class parameters from method definition
     parameters.forEach((parameter) {
       final parameterName = parameter.name;
-      final parameterReturnType =
-          parameter.type.getDisplayString(withNullability: false);
+      final parameterReturnType = _resolveParameterType(parameter);
       _writeln('final $parameterReturnType $parameterName;');
     });
     _newLine();
@@ -130,7 +140,7 @@ class ClassGenerator {
     // 4. Required parameters
     parameters.forEach((parameter) {
       final parameterName = parameter.name;
-      _writeln('@required this.$parameterName,');
+      _writeln('required this.$parameterName,');
     });
 
     // 5. Close constructor
